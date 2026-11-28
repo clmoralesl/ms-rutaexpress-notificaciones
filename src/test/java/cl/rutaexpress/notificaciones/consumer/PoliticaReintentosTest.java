@@ -137,6 +137,20 @@ class PoliticaReintentosTest {
         assertTrue(p.getHeaders().containsKey("x-death"));
     }
 
+    @Test
+    void copiaNoArrastraContadorDeEntregasDeQuorum() {
+        responder(true, false);
+        Message original = mensaje(1);
+        original.getMessageProperties().setHeader("x-delivery-count", 2L);
+
+        assertTrue(politica.programarReintento(original, COLA, 1));
+
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        verify(rabbitTemplate).send(eq(""), eq(COLA), captor.capture(), any(CorrelationData.class));
+        assertFalse(captor.getValue().getMessageProperties().getHeaders().containsKey("x-delivery-count"));
+        assertEquals(2L, original.getMessageProperties().getHeaders().get("x-delivery-count"));
+    }
+
     @Test void nackDelBrokerDevuelveFalse() { responder(false, false); assertFalse(politica.programarReintento(mensaje(0), COLA, 0)); }
 
     @Test void mensajeNoEnrutableDevuelveFalse() { responder(true, true); assertFalse(politica.programarReintento(mensaje(0), COLA, 0)); }

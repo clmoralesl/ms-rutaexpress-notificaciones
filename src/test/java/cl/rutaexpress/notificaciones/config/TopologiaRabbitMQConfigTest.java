@@ -56,7 +56,10 @@ class TopologiaRabbitMQConfigTest {
                 assertFalse(q.isAutoDelete());
                 assertFalse(q.isExclusive());
                 Map<String, Object> args = q.getArguments();
-                assertEquals(4, args.size(), nombre);
+                assertEquals(5, args.size(), nombre);
+                assertEquals("quorum", args.get("x-queue-type"), nombre);
+                assertFalse(args.containsKey("x-overflow"), nombre);
+                assertFalse(args.containsKey("x-dead-letter-strategy"), nombre);
                 assertEquals("cmd.dead.dlx", args.get("x-dead-letter-exchange"));
                 assertEquals(clave, args.get("x-dead-letter-routing-key"));
                 assertEquals(86400000L, ((Number) args.get("x-message-ttl")).longValue());
@@ -78,7 +81,9 @@ class TopologiaRabbitMQConfigTest {
                 assertFalse(q.isAutoDelete());
                 assertFalse(q.isExclusive());
                 Map<String, Object> args = q.getArguments();
-                assertEquals(2, args.size(), nombre);
+                assertEquals(3, args.size(), nombre);
+                assertEquals("quorum", args.get("x-queue-type"), nombre);
+                assertFalse(args.containsKey("x-overflow"), nombre);
                 assertFalse(args.containsKey("x-dead-letter-exchange"));
                 assertEquals(604800000L, ((Number) args.get("x-message-ttl")).longValue());
                 assertEquals(50000L, ((Number) args.get("x-max-length")).longValue());
@@ -175,7 +180,10 @@ class TopologiaRabbitMQConfigTest {
                 assertFalse(q.isAutoDelete());
                 assertFalse(q.isExclusive());
                 Map<String, Object> args = q.getArguments();
-                assertEquals(3, args.size(), nombre);
+                assertEquals(6, args.size(), nombre);
+                assertEquals("quorum", args.get("x-queue-type"), nombre);
+                assertEquals("at-least-once", args.get("x-dead-letter-strategy"), nombre);
+                assertEquals("reject-publish", args.get("x-overflow"), nombre);
                 assertEquals("cmd.direct", args.get("x-dead-letter-exchange"));
                 assertEquals(clave, args.get("x-dead-letter-routing-key"));
                 assertEquals(10000L, ((Number) args.get("x-message-ttl")).longValue());

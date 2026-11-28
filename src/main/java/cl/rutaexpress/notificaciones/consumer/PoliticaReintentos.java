@@ -35,7 +35,7 @@ public class PoliticaReintentos {
     private static final int PROFUNDIDAD_MAXIMA = 10;
     private static final Set<String> CABECERAS_DEL_BROKER = Set.of(
             "x-death", "x-first-death-exchange", "x-first-death-queue", "x-first-death-reason",
-            "x-last-death-exchange", "x-last-death-queue", "x-last-death-reason");
+            "x-last-death-exchange", "x-last-death-queue", "x-last-death-reason", "x-delivery-count");
     private static final List<Class<? extends Throwable>> PERMANENTES = List.of(
             MessageConversionException.class, IllegalArgumentException.class, ClassCastException.class,
             JsonProcessingException.class, AmqpRejectAndDontRequeueException.class);
