@@ -170,6 +170,7 @@ public class TopologiaRabbitMQConfig {
 
     private Queue colaPrincipal(String nombre, String claveDeadLetter) {
         return QueueBuilder.durable(nombre)
+                .quorum()
                 .deadLetterExchange(RabbitMQConfig.EXCHANGE_DEAD_LETTER)
                 .deadLetterRoutingKey(claveDeadLetter)
                 .ttl(propiedades.colaPrincipal().ttlMs())
@@ -179,6 +180,7 @@ public class TopologiaRabbitMQConfig {
 
     private Queue colaDlq(String nombre) {
         return QueueBuilder.durable(nombre)
+                .quorum()
                 .ttl(propiedades.colaDlq().ttlMs())
                 .maxLength(propiedades.colaDlq().largoMaximo())
                 .build();
@@ -186,9 +188,12 @@ public class TopologiaRabbitMQConfig {
 
     private Queue colaEspera(String nombre, String claveOriginal) {
         return QueueBuilder.durable(nombre)
+                .quorum()
                 .ttl(propiedades.reintentos().esperaMs())
                 .deadLetterExchange(RabbitMQConfig.EXCHANGE_DIRECT)
                 .deadLetterRoutingKey(claveOriginal)
+                .overflow(QueueBuilder.Overflow.rejectPublish)
+                .withArgument("x-dead-letter-strategy", "at-least-once")
                 .build();
     }
 }
