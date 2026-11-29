@@ -12,7 +12,15 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.MessagePropertiesBuilder;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import jakarta.mail.internet.AddressException;
+import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import org.springframework.amqp.support.converter.MessageConversionException;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailParseException;
+import org.springframework.mail.MailPreparationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -38,7 +46,8 @@ public class PoliticaReintentos {
             "x-last-death-exchange", "x-last-death-queue", "x-last-death-reason", "x-delivery-count");
     private static final List<Class<? extends Throwable>> PERMANENTES = List.of(
             MessageConversionException.class, IllegalArgumentException.class, ClassCastException.class,
-            JsonProcessingException.class, AmqpRejectAndDontRequeueException.class);
+            JsonProcessingException.class, AmqpRejectAndDontRequeueException.class,
+            MailAuthenticationException.class, MailParseException.class, MailPreparationException.class, AddressException.class);
 
     private final RabbitTemplate rabbitTemplate;
     private final PropiedadesMensajeria.Reintentos config;
@@ -49,16 +58,42 @@ public class PoliticaReintentos {
     }
 
     public Clasificacion clasificar(Throwable error) {
+        return clasificar(error, 0);
+    }
+
+    private Clasificacion clasificar(Throwable error, int profundidad) {
         Throwable actual = error;
-        for (int i = 0; actual != null && i < PROFUNDIDAD_MAXIMA; i++) {
+        for (int i = profundidad; actual != null && i < PROFUNDIDAD_MAXIMA; i++) {
             for (Class<? extends Throwable> tipo : PERMANENTES) {
                 if (tipo.isInstance(actual)) {
                     return Clasificacion.PERMANENTE;
                 }
             }
+            int codigo = codigoSmtp(actual);
+            if (codigo >= 500 && codigo < 600) {
+                return Clasificacion.PERMANENTE;
+            }
+            if (codigo >= 400 && codigo < 500) {
+                return Clasificacion.TRANSITORIO;
+            }
+            if (actual instanceof MailSendException envio && !envio.getFailedMessages().isEmpty()) {
+                for (Exception anidada : envio.getFailedMessages().values()) {
+                    if (clasificar(anidada, i + 1) != Clasificacion.PERMANENTE) {
+                        return Clasificacion.TRANSITORIO;
+                    }
+                }
+                return Clasificacion.PERMANENTE;
+            }
             actual = actual.getCause();
         }
         return Clasificacion.TRANSITORIO;
+    }
+
+    private static int codigoSmtp(Throwable t) {
+        if (t instanceof SMTPSendFailedException e) return e.getReturnCode();
+        if (t instanceof SMTPAddressFailedException e) return e.getReturnCode();
+        if (t instanceof SMTPSenderFailedException e) return e.getReturnCode();
+        return -1;
     }
 
     public int intentoActual(Message message) {

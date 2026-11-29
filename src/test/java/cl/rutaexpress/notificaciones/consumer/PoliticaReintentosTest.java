@@ -22,6 +22,17 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import jakarta.mail.MessagingException;
+import jakarta.mail.SendFailedException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
+import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailParseException;
+import org.springframework.mail.MailPreparationException;
+import org.springframework.mail.MailSendException;
+import java.util.LinkedHashMap;
 import org.springframework.amqp.support.converter.MessageConversionException;
 
 import java.nio.charset.StandardCharsets;
@@ -163,4 +174,35 @@ class PoliticaReintentosTest {
                 .when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
         assertFalse(politica.programarReintento(mensaje(0), COLA, 0));
     }
+
+    private static InternetAddress ana() {
+        try { return new InternetAddress("ana@correo.cl"); } catch (AddressException e) { throw new IllegalStateException(e); }
+    }
+    private static MailSendException fallidos(Exception... causas) {
+        Map<Object, Exception> mapa = new LinkedHashMap<>();
+        for (int i = 0; i < causas.length; i++) mapa.put("m" + i, causas[i]);
+        return new MailSendException(mapa);
+    }
+    private static SMTPSendFailedException smtp(int codigo) {
+        return new SMTPSendFailedException("DATA", codigo, codigo + " respuesta", null, null, null, null);
+    }
+    static Stream<Exception> correoPermanentes() {
+        return Stream.of(new MailAuthenticationException("535"), new MailParseException("x"), new MailPreparationException("x"),
+                new MailSendException("envoltura", new AddressException("mal formada")),
+                fallidos(new SendFailedException("Invalid Addresses", new SMTPAddressFailedException(ana(), "RCPT TO", 550, "no existe"))),
+                fallidos(smtp(554)));
+    }
+    static Stream<Exception> correoTransitorios() {
+        return Stream.of(
+                new MailSendException("Mail server connection failed", new MessagingException("x", new java.net.ConnectException("rechazada"))),
+                new MailSendException("espera", new MessagingException("x", new java.net.SocketTimeoutException("agotado"))),
+                fallidos(new SendFailedException("x", new SMTPAddressFailedException(ana(), "RCPT TO", 450, "buzon ocupado"))),
+                fallidos(smtp(421)),
+                fallidos(smtp(554), smtp(451)),
+                new MailSendException("sin causa"));
+    }
+    @ParameterizedTest @MethodSource("correoPermanentes")
+    void clasificaCorreoPermanente(Exception e) { assertEquals(Clasificacion.PERMANENTE, politica.clasificar(e)); }
+    @ParameterizedTest @MethodSource("correoTransitorios")
+    void clasificaCorreoTransitorio(Exception e) { assertEquals(Clasificacion.TRANSITORIO, politica.clasificar(e)); }
 }

@@ -87,7 +87,7 @@ class ConsumersTest {
 
     private static MensajeEnvelope<?> envelope(TipoMensaje tipo) {
         Object datos = switch (tipo) {
-            case EMAIL -> new NotificacionEmailPayload(1L, "RE-001", "1-1", "2-2", "ACEPTADO", "Asunto", "Mensaje", LocalDateTime.now());
+            case EMAIL -> new NotificacionEmailPayload(1L, "RE-001", "1-1", "2-2", "ACEPTADO", "Asunto", "Mensaje", LocalDateTime.now(), "rem@correo.cl", "dest@correo.cl");
             case BODEGA -> new TicketBodegaPayload(2L, "RE-002", "1-1", "2-2", "Origen", "Destino", new BigDecimal("5.00"), LocalDateTime.now(), "Instruccion");
             case ETIQUETA -> new EtiquetaPayload(3L, "RE-003", "1-1", "2-2", "Origen", "Destino", new BigDecimal("1.20"), "TERMICO_10X15", LocalDateTime.now());
         };
