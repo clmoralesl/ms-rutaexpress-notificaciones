@@ -8,6 +8,7 @@ import cl.rutaexpress.notificaciones.dto.NotificacionEmailPayload;
 import cl.rutaexpress.notificaciones.dto.TicketBodegaPayload;
 import cl.rutaexpress.notificaciones.service.EstadisticasService;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integracion-externa")
 @DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -51,7 +53,9 @@ class NotificacionesLiveRabbitMQIntegrationTest {
                 "ACEPTADO",
                 "Su envio ha sido aceptado",
                 "Contenido del correo",
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                "remitente@empresa.cl",
+                "destinatario@empresa.cl"
         );
         MensajeEnvelope<NotificacionEmailPayload> emailEnv =
                 new MensajeEnvelope<>("EMAIL_ENVIO_ACEPTADO", "ev-100", LocalDateTime.now(), "tr-100", "RE-LIVE-NOTIF-01", emailPayload);
