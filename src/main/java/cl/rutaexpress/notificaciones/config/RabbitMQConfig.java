@@ -44,6 +44,8 @@ public class RabbitMQConfig {
     public static final String ROUTING_KEY_EMAIL = "email.send";
     public static final String ROUTING_KEY_WAREHOUSE = "warehouse.ticket";
     public static final String ROUTING_KEY_LABEL = "label.gen";
+    public static final String ROUTING_KEY_TICKET_GENERADO = "ticket.generado";
+    public static final String TIPO_TICKET_GENERADO = "TICKET_PICKING_GENERADO";
 
     // Patrones de suscripcion (cmd.topic)
     public static final String PATRON_EMAIL = "email.*";
