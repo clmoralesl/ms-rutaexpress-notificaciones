@@ -14,6 +14,7 @@ import cl.rutaexpress.notificaciones.service.NotificacionEmailService;
 import cl.rutaexpress.notificaciones.service.TicketBodegaService;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -26,6 +27,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.mail.MailAuthenticationException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -224,5 +226,16 @@ class ConsumersTest {
         doThrow(new IOException("canal cerrado")).when(channel).basicAck(7L, false);
         assertDoesNotThrow(() -> invocar(tipo, m));
         verify(estadisticas, never()).registrarProcesado(any());
+    }
+
+    @Test
+    void autenticacionSmtpFallidaVaADlqSinReintento() throws Exception {
+        Message m = mensaje(null, false);
+        when(converter.fromMessage(m)).thenReturn(envelope(TipoMensaje.EMAIL));
+        doThrow(new MailAuthenticationException("535 5.7.8 credenciales rechazadas"))
+                .when(emailService).procesarNotificacionEmail(any());
+        invocar(TipoMensaje.EMAIL, m);
+        verificarDlq(TipoMensaje.EMAIL);
+        verifyNoInteractions(rabbitTemplate);
     }
 }
