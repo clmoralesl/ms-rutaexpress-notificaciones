@@ -7,16 +7,21 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.AcknowledgeMode;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.autoconfigure.amqp.RabbitTemplateCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Configuration
@@ -56,6 +61,25 @@ public class RabbitMQConfig {
     public static final String DEAD_LETTER_KEY_EMAIL = "email.dead";
     public static final String DEAD_LETTER_KEY_WAREHOUSE = "warehouse.dead";
     public static final String DEAD_LETTER_KEY_LABEL = "label.dead";
+    public static final String QUEUE_TICKET_GENERADO_DLQ = "q.evt.ticket.generado.dlq";
+    public static final String DEAD_LETTER_KEY_TICKET_GENERADO = "ticket.generado.dead";
+    public static final String QUEUE_REGISTRO_NO_ENTREGADOS = "q.cmd.dead.registro";
+    public static final String COLA_DESCONOCIDA = "desconocida";
+
+    // DLQ asociada a cada clave con que el broker deriva a cmd.dead.dlx (orden fijo para el endpoint)
+    public static final Map<String, String> DLQ_POR_CLAVE_MUERTA = orden(
+            DEAD_LETTER_KEY_EMAIL, QUEUE_EMAIL_DLQ,
+            DEAD_LETTER_KEY_WAREHOUSE, QUEUE_WAREHOUSE_DLQ,
+            DEAD_LETTER_KEY_LABEL, QUEUE_LABEL_DLQ,
+            DEAD_LETTER_KEY_TICKET_GENERADO, QUEUE_TICKET_GENERADO_DLQ);
+
+    private static Map<String, String> orden(String... pares) {
+        Map<String, String> mapa = new LinkedHashMap<>();
+        for (int i = 0; i < pares.length; i += 2) {
+            mapa.put(pares[i], pares[i + 1]);
+        }
+        return Collections.unmodifiableMap(mapa);
+    }
 
     public static ObjectMapper construirObjectMapper() {
         ObjectMapper mapper = new ObjectMapper();
@@ -97,5 +121,35 @@ public class RabbitMQConfig {
         factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
         factory.setPrefetchCount(10);
         return factory;
+    }
+
+    /** Fabrica sin MessageConverter JSON para que q.cmd.dead.registro acepte cuerpos ilegibles o no JSON. */
+    @Bean
+    public SimpleRabbitListenerContainerFactory registroNoEntregadosListenerContainerFactory(
+            ConnectionFactory connectionFactory) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(convertidorSinConversion());
+        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        factory.setPrefetchCount(10);
+        return factory;
+    }
+
+    /** Entrega el cuerpo tal cual; nunca falla, sea cual sea content_type o content_encoding. */
+    public static MessageConverter convertidorSinConversion() {
+        return new MessageConverter() {
+            @Override
+            public Message toMessage(Object objeto, MessageProperties propiedades) {
+                if (objeto instanceof byte[] bytes) {
+                    return new Message(bytes, propiedades);
+                }
+                throw new MessageConversionException("Solo se admiten bytes");
+            }
+
+            @Override
+            public Object fromMessage(Message mensaje) {
+                return mensaje.getBody();
+            }
+        };
     }
 }

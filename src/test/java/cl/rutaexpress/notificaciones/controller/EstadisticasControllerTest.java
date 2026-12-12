@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,6 +34,8 @@ class EstadisticasControllerTest {
         EstadisticasResponse stats = new EstadisticasResponse(
                 10L, 1L, 8L, 0L, 5L, 0L, 23L, 1L,
                 new ReintentosProgramados(4L, 0L, 2L),
+                Map.of("q.cmd.email.dlq", 3L),
+                3L,
                 LocalDateTime.now()
         );
 
@@ -47,6 +50,8 @@ class EstadisticasControllerTest {
                 .andExpect(jsonPath("$.totalMensajesProcesados").value(23))
                 .andExpect(jsonPath("$.totalMensajesEnviadosADLQ").value(1))
                 .andExpect(jsonPath("$.reintentosProgramados.email").value(4))
-                .andExpect(jsonPath("$.reintentosProgramados.etiqueta").value(2));
+                .andExpect(jsonPath("$.reintentosProgramados.etiqueta").value(2))
+                .andExpect(jsonPath("$.noEntregadosPorCola['q.cmd.email.dlq']").value(3))
+                .andExpect(jsonPath("$.totalNoEntregadosRegistrados").value(3));
     }
 }
