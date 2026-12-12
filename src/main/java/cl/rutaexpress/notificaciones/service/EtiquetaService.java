@@ -25,28 +25,33 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 @Service
 public class EtiquetaService {
 
     private static final Logger log = LoggerFactory.getLogger(EtiquetaService.class);
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final Pattern PATRON_CODIGO = Pattern.compile("^[A-Za-z0-9-]{1,50}$");
 
     // Cache en memoria para almacenar las etiquetas generadas indexadas por codigo de seguimiento
     private final Map<String, byte[]> etiquetasCache = new ConcurrentHashMap<>();
-    private final Map<String, EtiquetaPayload> payloadsCache = new ConcurrentHashMap<>();
+
+    public static boolean codigoValido(String codigo) {
+        return codigo != null && PATRON_CODIGO.matcher(codigo).matches();
+    }
 
     public byte[] generarEtiqueta(MensajeEnvelope<EtiquetaPayload> envelope) {
         EtiquetaPayload datos = envelope.datos();
 
-        if (datos == null || datos.codigoSeguimiento() == null) {
+        if (datos == null || !codigoValido(datos.codigoSeguimiento())) {
             throw new IllegalArgumentException("Payload de etiqueta termica invalido o vacio");
         }
 
         byte[] pdfBytes = generarPdf(datos);
         etiquetasCache.put(datos.codigoSeguimiento(), pdfBytes);
-        payloadsCache.put(datos.codigoSeguimiento(), datos);
 
         log.info("========== [GENERACION ETIQUETA TERMICA CON QR EXITOSA] ==========");
         log.info("Codigo Seguimiento: {}", datos.codigoSeguimiento());
@@ -58,35 +63,15 @@ public class EtiquetaService {
         return pdfBytes;
     }
 
-    public byte[] obtenerPdfPorCodigo(String codigoSeguimiento) {
-        byte[] pdf = etiquetasCache.get(codigoSeguimiento);
-        if (pdf != null) {
-            return pdf;
+    public Optional<byte[]> obtenerPdfPorCodigo(String codigoSeguimiento) {
+        if (!codigoValido(codigoSeguimiento)) {
+            return Optional.empty();
         }
-
-        // Si no esta en cache previa, se genera una etiqueta bajo demanda con datos base
-        EtiquetaPayload payloadBase = payloadsCache.getOrDefault(
-                codigoSeguimiento,
-                new EtiquetaPayload(
-                        null,
-                        codigoSeguimiento,
-                        "11.111.111-1",
-                        "22.222.222-2",
-                        "Centro Logistico Central",
-                        "Direccion Destino Registrada",
-                        null,
-                        "PDF_TERMICO_10X15",
-                        LocalDateTime.now()
-                )
-        );
-
-        byte[] generado = generarPdf(payloadBase);
-        etiquetasCache.put(codigoSeguimiento, generado);
-        return generado;
+        return Optional.ofNullable(etiquetasCache.get(codigoSeguimiento));
     }
 
     public boolean existeEtiqueta(String codigoSeguimiento) {
-        return etiquetasCache.containsKey(codigoSeguimiento) || payloadsCache.containsKey(codigoSeguimiento);
+        return codigoValido(codigoSeguimiento) && etiquetasCache.containsKey(codigoSeguimiento);
     }
 
     public byte[] generarPdf(EtiquetaPayload datos) {

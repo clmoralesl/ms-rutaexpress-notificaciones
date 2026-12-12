@@ -1,6 +1,7 @@
 package cl.rutaexpress.notificaciones.controller;
 
 import cl.rutaexpress.notificaciones.dto.EtiquetaPayload;
+import cl.rutaexpress.notificaciones.dto.MensajeEnvelope;
 import cl.rutaexpress.notificaciones.service.EtiquetaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,9 @@ import java.time.LocalDateTime;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -36,23 +40,70 @@ class EtiquetaControllerTest {
     @SpyBean
     private EtiquetaService etiquetaService;
 
-    @Test
-    @DisplayName("GET /api/notificaciones/etiquetas/{codigo}/pdf retorna un documento PDF valido 10x15 cm")
-    void testDescargarEtiquetaPdfRetornaPdfValido() throws Exception {
-        String codigoSeguimiento = "RT-2026-PRUEBA-01";
+    private static EtiquetaPayload payload(String codigo) {
+        return new EtiquetaPayload(1L, codigo, "18.123.456-7", "19.987.654-3",
+                "Origen 100", "Destino 200", new BigDecimal("1.00"), "PDF_TERMICO_10X15", LocalDateTime.now());
+    }
 
-        byte[] respuestaPdf = mockMvc.perform(get("/api/notificaciones/etiquetas/{codigo}/pdf", codigoSeguimiento))
+    @Test
+    @DisplayName("GET pdf de una etiqueta generada retorna un PDF valido")
+    void pdfDeEtiquetaGeneradaRetornaPdfValido() throws Exception {
+        String codigo = "RTX-2026-T134GEN";
+        etiquetaService.generarEtiqueta(MensajeEnvelope.de("ETIQUETA_ROTULADO_GENERAR", codigo, payload(codigo)));
+
+        byte[] pdf = mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/pdf", codigo))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string("Content-Disposition", containsString("inline; filename=\"etiqueta-RT-2026-PRUEBA-01.pdf\"")))
-                .andReturn()
-                .getResponse()
-                .getContentAsByteArray();
+                .andExpect(header().string("Content-Disposition", containsString("etiqueta-" + codigo + ".pdf")))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertTrue(new String(pdf, 0, 5).startsWith("%PDF-"));
 
-        // Validar que el archivo generado contiene la cabecera estandar de un PDF (%PDF-)
-        assertTrue(respuestaPdf.length > 500, "El tamano del PDF generado debe ser mayor a 500 bytes");
-        String cabecera = new String(respuestaPdf, 0, 5);
-        assertTrue(cabecera.startsWith("%PDF-"), "El contenido debe iniciar con la cabecera valida de PDF %PDF-");
+        mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/estado", codigo))
+                .andExpect(jsonPath("$.disponible", is(true)));
+    }
+
+    @Test
+    @DisplayName("GET pdf de un codigo sin etiqueta retorna 404 y no genera un PDF de ejemplo")
+    void pdfDeCodigoInexistenteRetorna404SinGenerarPdf() throws Exception {
+        mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/pdf", "RTX-2026-T134NOEX"))
+                .andExpect(status().isNotFound());
+        verify(etiquetaService, never()).generarPdf(any());
+    }
+
+    @Test
+    @DisplayName("Tras consultar un codigo inexistente, estado sigue informando disponible=false")
+    void estadoTrasConsultaInexistenteSigueNoDisponible() throws Exception {
+        String codigo = "RTX-2026-T134EST";
+        mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/pdf", codigo))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/estado", codigo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponible", is(false)));
+    }
+
+    @Test
+    @DisplayName("Codigo fuera del patron en pdf y estado retorna 400 sin consultar el servicio")
+    void codigoInvalidoEnRutaRetorna400() throws Exception {
+        for (String codigo : new String[] {"RTX_2026", "A".repeat(51)}) {
+            mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/pdf", codigo))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(get("/api/notificaciones/etiquetas/{c}/estado", codigo))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(etiquetaService, never()).obtenerPdfPorCodigo(any());
+        verify(etiquetaService, never()).existeEtiqueta(any());
+    }
+
+    @Test
+    @DisplayName("POST generar con codigo con salto de linea o nulo retorna 400 sin generar")
+    void generarConCodigoInvalidoRetorna400() throws Exception {
+        for (String codigo : new String[] {"RTX-1\r\nX-Inyectada: 1", null}) {
+            mockMvc.perform(post("/api/notificaciones/etiquetas/generar")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(payload(codigo))))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(etiquetaService, never()).generarEtiqueta(any());
     }
 
     @Test
