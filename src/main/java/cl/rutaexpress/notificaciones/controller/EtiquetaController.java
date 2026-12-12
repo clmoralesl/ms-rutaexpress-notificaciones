@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/notificaciones/etiquetas")
@@ -28,18 +29,26 @@ public class EtiquetaController {
 
     @GetMapping(value = "/{codigoSeguimiento}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> descargarEtiquetaPdf(@PathVariable String codigoSeguimiento) {
-        byte[] pdfBytes = etiquetaService.obtenerPdfPorCodigo(codigoSeguimiento);
-
+        if (!EtiquetaService.codigoValido(codigoSeguimiento)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+        Optional<byte[]> pdf = etiquetaService.obtenerPdfPorCodigo(codigoSeguimiento);
+        if (pdf.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
         headers.set(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"etiqueta-" + codigoSeguimiento + ".pdf\"");
-        headers.setContentLength(pdfBytes.length);
-
-        return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
+        headers.setContentLength(pdf.get().length);
+        return new ResponseEntity<>(pdf.get(), headers, HttpStatus.OK);
     }
 
     @PostMapping(value = "/generar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> generarEtiquetaManual(@RequestBody EtiquetaPayload payload) {
+        if (payload == null || !EtiquetaService.codigoValido(payload.codigoSeguimiento())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+
         MensajeEnvelope<EtiquetaPayload> envelope = MensajeEnvelope.de(
                 "ETIQUETA_MANUAL_GENERAR",
                 payload.codigoSeguimiento(),
@@ -58,6 +67,9 @@ public class EtiquetaController {
 
     @GetMapping("/{codigoSeguimiento}/estado")
     public ResponseEntity<Map<String, Object>> consultarEstadoEtiqueta(@PathVariable String codigoSeguimiento) {
+        if (!EtiquetaService.codigoValido(codigoSeguimiento)) {
+            return ResponseEntity.badRequest().build();
+        }
         boolean existe = etiquetaService.existeEtiqueta(codigoSeguimiento);
 
         Map<String, Object> respuesta = Map.of(
