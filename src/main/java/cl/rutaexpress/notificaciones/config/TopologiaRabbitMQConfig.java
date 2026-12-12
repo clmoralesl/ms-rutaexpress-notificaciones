@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Topologia de RabbitMQ que consume este servicio: 3 exchanges, 9 colas y 15 bindings.
+ * Topologia de RabbitMQ que consume este servicio: 3 exchanges, 10 colas y 19 bindings.
  * Debe coincidir con infra/mq/definitions.json y con infra/aws-ec2/scripts/bootstrap-mq.sh.
  */
 @Configuration
@@ -166,6 +166,37 @@ public class TopologiaRabbitMQConfig {
     @Bean
     public Binding enlaceEtiquetaDlqNombreCola() {
         return BindingBuilder.bind(colaEtiquetaDlq()).to(exchangeDeadLetter()).with(RabbitMQConfig.QUEUE_LABEL_DLQ);
+    }
+
+    // ===== Registro de mensajes no entregados (issue #139). Sin DLX: evita ciclos =====
+
+    @Bean
+    public Queue colaRegistroNoEntregados() {
+        return colaDlq(RabbitMQConfig.QUEUE_REGISTRO_NO_ENTREGADOS);
+    }
+
+    @Bean
+    public Binding enlaceRegistroCorreo() {
+        return enlaceRegistro(RabbitMQConfig.DEAD_LETTER_KEY_EMAIL);
+    }
+
+    @Bean
+    public Binding enlaceRegistroBodega() {
+        return enlaceRegistro(RabbitMQConfig.DEAD_LETTER_KEY_WAREHOUSE);
+    }
+
+    @Bean
+    public Binding enlaceRegistroEtiqueta() {
+        return enlaceRegistro(RabbitMQConfig.DEAD_LETTER_KEY_LABEL);
+    }
+
+    @Bean
+    public Binding enlaceRegistroTicketGenerado() {
+        return enlaceRegistro(RabbitMQConfig.DEAD_LETTER_KEY_TICKET_GENERADO);
+    }
+
+    private Binding enlaceRegistro(String claveMuerta) {
+        return BindingBuilder.bind(colaRegistroNoEntregados()).to(exchangeDeadLetter()).with(claveMuerta);
     }
 
     private Queue colaPrincipal(String nombre, String claveDeadLetter) {

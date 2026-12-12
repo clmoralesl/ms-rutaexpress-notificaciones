@@ -32,7 +32,8 @@ class TopologiaRabbitMQIntegracionTest {
         List<String> colas = List.of(
                 "q.cmd.email", "q.cmd.email.dlq", "q.cmd.email.retry",
                 "q.cmd.warehouse", "q.cmd.warehouse.dlq", "q.cmd.warehouse.retry",
-                "q.cmd.label", "q.cmd.label.dlq", "q.cmd.label.retry");
+                "q.cmd.label", "q.cmd.label.dlq", "q.cmd.label.retry",
+                "q.cmd.dead.registro");
         for (String nombre : colas) {
             assertNotNull(rabbitAdmin.getQueueInfo(nombre), nombre);
         }

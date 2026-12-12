@@ -110,7 +110,7 @@ class TopologiaRabbitMQConfigTest {
     }
 
     @Test
-    @DisplayName("C3: 15 bindings iguales a infra/mq/definitions.json y 9 colas")
+    @DisplayName("C3: 19 bindings iguales a infra/mq/definitions.json y 10 colas")
     void bindingsCoincidenConDefinitions() {
         Set<String> esperados = Set.of(
                 "cmd.direct|q.cmd.email|email.send",
@@ -127,14 +127,38 @@ class TopologiaRabbitMQConfigTest {
                 "cmd.topic|q.cmd.label|label.*",
                 "cmd.dead.dlx|q.cmd.label.dlq|label.dead",
                 "cmd.dead.dlx|q.cmd.label.dlq|label.gen",
-                "cmd.dead.dlx|q.cmd.label.dlq|q.cmd.label.dlq");
+                "cmd.dead.dlx|q.cmd.label.dlq|q.cmd.label.dlq",
+                "cmd.dead.dlx|q.cmd.dead.registro|email.dead",
+                "cmd.dead.dlx|q.cmd.dead.registro|warehouse.dead",
+                "cmd.dead.dlx|q.cmd.dead.registro|label.dead",
+                "cmd.dead.dlx|q.cmd.dead.registro|ticket.generado.dead");
         runnerValido().run(ctx -> {
             Set<String> reales = ctx.getBeansOfType(Binding.class).values().stream()
                     .map(b -> b.getExchange() + "|" + b.getDestination() + "|" + b.getRoutingKey())
                     .collect(Collectors.toSet());
-            assertEquals(15, ctx.getBeansOfType(Binding.class).size());
+            assertEquals(19, ctx.getBeansOfType(Binding.class).size());
             assertEquals(esperados, reales);
-            assertEquals(9, ctx.getBeansOfType(Queue.class).size());
+            assertEquals(10, ctx.getBeansOfType(Queue.class).size());
+        });
+    }
+
+    @Test
+    @DisplayName("C9: cola de registro sin DLX y enlazada solo a las cuatro claves muertas")
+    void colaRegistroSinDlxYEnlazadaALasCuatroClavesMuertas() {
+        runnerValido().run(ctx -> {
+            Queue q = ctx.getBeansOfType(Queue.class).values().stream()
+                    .filter(c -> c.getName().equals("q.cmd.dead.registro")).findFirst().orElseThrow();
+            Map<String, Object> args = q.getArguments();
+            assertEquals(3, args.size());
+            assertEquals("quorum", args.get("x-queue-type"));
+            assertFalse(args.containsKey("x-dead-letter-exchange"));
+            assertEquals(604800000L, ((Number) args.get("x-message-ttl")).longValue());
+            assertEquals(50000L, ((Number) args.get("x-max-length")).longValue());
+            Set<String> claves = ctx.getBeansOfType(Binding.class).values().stream()
+                    .filter(b -> b.getDestination().equals("q.cmd.dead.registro"))
+                    .peek(b -> assertEquals("cmd.dead.dlx", b.getExchange()))
+                    .map(Binding::getRoutingKey).collect(Collectors.toSet());
+            assertEquals(Set.of("email.dead", "warehouse.dead", "label.dead", "ticket.generado.dead"), claves);
         });
     }
 
